@@ -1,0 +1,47 @@
+#!/bin/bash
+# Start Transmission only behind AirVPN, and turn the VPN off again when Transmission closes.
+# Kill switch, two layers:
+#   1. Transmission is bound to the VPN address (settings.json bind-address-ipv4/ipv6),
+#      so it cannot reach peers without the tunnel, even if started some other way.
+#   2. This script closes Transmission if the tunnel drops while it is running.
+set -u
+
+VPN=AirVPN
+VPN_IP=YOUR_TUNNEL_IPV4   # the Address from your AirVPN config, without /32
+notify() { notify-send -a Transmission "Transmission VPN" "$1" 2>/dev/null || echo "$1" >&2; }
+running() { ps -eo comm= | grep -q '^transmission-gt'; }
+vpn_up() { ip -4 -br addr show dev "$VPN" 2>/dev/null | grep -q "$VPN_IP"; }
+
+# Already open: just hand over any .torrent files / magnet links and stop.
+if running; then
+    [ $# -gt 0 ] && transmission-gtk "$@" &
+    exit 0
+fi
+
+we_started_vpn=0
+if ! vpn_up; then
+    nmcli connection up "$VPN" >/dev/null 2>&1 && we_started_vpn=1
+    for _ in $(seq 20); do vpn_up && break; sleep 0.5; done
+fi
+if ! vpn_up; then
+    notify "Could not connect to AirVPN. Transmission was NOT started."
+    exit 1
+fi
+
+transmission-gtk "$@" &
+tpid=$!
+
+# Watch the tunnel while Transmission runs.
+while kill -0 "$tpid" 2>/dev/null; do
+    if ! vpn_up; then
+        notify "AirVPN dropped. Transmission closed to protect your IP."
+        kill "$tpid" 2>/dev/null
+        break
+    fi
+    sleep 3
+done
+wait "$tpid" 2>/dev/null
+
+if [ $we_started_vpn -eq 1 ]; then
+    nmcli connection down "$VPN" >/dev/null 2>&1
+fi

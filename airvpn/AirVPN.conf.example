@@ -1,0 +1,19 @@
+# AirVPN WireGuard profile template.
+# Generate your own at airvpn.org → Client Area → Config Generator (WireGuard),
+# then copy the values in. Keep the real file private (chmod 600) and never commit it.
+#
+# Import into NetworkManager so the connection is called "AirVPN":
+#   nmcli connection import type wireguard file AirVPN.conf
+#   nmcli connection modify AirVPN connection.autoconnect no
+[Interface]
+Address = YOUR_TUNNEL_IPV4/32,YOUR_TUNNEL_IPV6/128
+PrivateKey = YOUR_PRIVATE_KEY
+MTU = 1320
+DNS = 10.128.0.1, YOUR_IPV6_DNS   # both DNS addresses come from your generated config
+
+[Peer]
+PublicKey = AIRVPN_SERVER_PUBLIC_KEY
+PresharedKey = YOUR_PRESHARED_KEY
+Endpoint = SERVER_ENTRY_IP:1637
+AllowedIPs = 0.0.0.0/0,::/0
+PersistentKeepalive = 15

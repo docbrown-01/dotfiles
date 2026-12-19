@@ -1,0 +1,22 @@
+#!/bin/bash
+# Toggle the AirVPN tunnel by hand (SUPER+SHIFT+N or click the Waybar tile).
+# Won't disconnect while Transmission is open (that would trip its kill switch).
+VPN=AirVPN
+notify() { notify-send -a AirVPN "AirVPN" "$1" 2>/dev/null || echo "$1"; }
+
+if nmcli -t -f NAME connection show --active | grep -qx "$VPN"; then
+    if ps -eo comm= | grep -q '^transmission-gt'; then
+        notify "Transmission is open, so the VPN stays on. Close Transmission first."
+        exit 0
+    fi
+    nmcli connection down "$VPN" >/dev/null 2>&1 && notify "Disconnected. You're on your home connection."
+else
+    notify "Connecting..."
+    if nmcli connection up "$VPN" >/dev/null 2>&1; then
+        notify "Connected. All traffic now goes through the VPN."
+    else
+        notify "Could not connect. Check your internet connection."
+        exit 1
+    fi
+fi
+pkill -RTMIN+8 -x waybar   # refresh the Waybar tile right away

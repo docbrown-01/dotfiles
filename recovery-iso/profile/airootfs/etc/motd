@@ -1,0 +1,11 @@
+
+  MY RECOVERY
+  ===========
+  1. Connect to Wi-Fi (skip if using a cable):
+       iwctl station wlan0 connect "Network Name"
+  2. Run the installer:
+       /root/recovery/install.sh
+     It ERASES the disk you choose and reinstalls your Arch + Hyprland setup.
+  3. Reboot, log in, and run:  recovery-restore
+     That pulls your home folder back from the Dropbox backup.
+

@@ -1,0 +1,53 @@
+#!/bin/bash
+# Restore your home folder from the restic backup in Dropbox.
+# Run as your normal user (not root) after a fresh install from the recovery ISO.
+set -euo pipefail
+
+say()  { printf '\n\e[1;36m==> %s\e[0m\n' "$*"; }
+warn() { printf '\e[1;33m%s\e[0m\n' "$*"; }
+
+[ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root."; exit 1; }
+
+say "Step 1: connect to Dropbox"
+if ! rclone listremotes 2>/dev/null | grep -qx 'dropbox:'; then
+    echo "A browser window will open. Sign in to Dropbox and click Allow."
+    rclone config create dropbox dropbox
+fi
+rclone lsd dropbox:Backups >/dev/null || { warn "Can't see Backups/ in Dropbox. Check the login."; exit 1; }
+
+say "Step 2: backup password"
+mkdir -p ~/.config/restic && chmod 700 ~/.config/restic
+if [ ! -s ~/.config/restic/password ]; then
+    read -rsp "Backup password (the one you saved off the laptop): " pw; echo
+    ( umask 077; printf '%s\n' "$pw" > ~/.config/restic/password )
+    unset pw
+fi
+[ -f ~/.config/restic/env ] || cat > ~/.config/restic/env <<EOF
+RESTIC_REPOSITORY=rclone:dropbox:Backups/restic
+RESTIC_PASSWORD_FILE=$HOME/.config/restic/password
+EOF
+set -a; . ~/.config/restic/env; set +a
+
+if ! restic snapshots --latest 5; then
+    rm -f ~/.config/restic/password
+    warn "Couldn't open the backup. The password is probably wrong. Run recovery-restore again."
+    exit 1
+fi
+
+say "Step 3: restore"
+read -rp "Restore the latest snapshot into /home/$USER (overwrites the fresh configs)? [y/N] " a
+[[ "$a" == [yY]* ]] || { echo "Cancelled."; exit 0; }
+restic restore latest --target / --include "/home/$USER"
+
+say "Step 4: turn the daily backup back on"
+systemctl --user daemon-reload
+systemctl --user enable --now restic-backup.timer
+if [ -x ~/.local/bin/restic-check ]; then systemctl --user enable --now restic-check.timer; fi
+
+say "Done"
+cat <<EOF
+  - Start Dropbox now with:  dropbox &
+    It opens a browser to link this computer, then syncs your Dropbox folder.
+  - Log out and back in so Hyprland and Waybar load your restored settings.
+  - Install your other AUR apps:  yay -S --needed - < ~/.local/share/system-backup/pkglist-aur.txt
+EOF
